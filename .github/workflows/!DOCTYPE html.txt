@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Billing Software</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            font-size: 14px;
+        }
+
+        /* Responsive and Print Styles for the Invoice */
+        @media print {
+            body {
+                background-color: white;
+                font-size: 10px;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-area {
+                width: 100%;
+                max-width: 100%;
+                box-shadow: none;
+                border: none; /* No outer box shadow */
+                padding: 0;
+                margin: 0;
+            }
+            .print-border {
+                border: 1px solid #4a5568;
+            }
+            .print-text-xs {
+                font-size: 0.7rem;
+            }
+            .print-py-1 {
+                padding-top: 0.25rem;
+                padding-bottom: 0.25rem;
+            }
+        }
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        /* Ensure the invoice table doesn't collapse rows when printing */
+        #invoiceItems tr {
+            height: 1.5rem; /* Minimum height for line items */
+        }
+    </style>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 sm:p-6 lg:p-8">
+    <div class="max-w-5xl mx-auto">
+        <header class="text-center mb-8 no-print">
+            <h1 class="text-4xl font-bold text-gray-900">Cloud Billing Software</h1>
+            <p class="text-gray-600 mt-1">Create, manage, and save your invoices to the cloud.</p>
+        </header>
+
+        <main id="app" class="space-y-8">
+            <!-- Details Section -->
+            <section class="bg-white p-6 rounded-lg shadow-md no-print space-y-6">
+                <!-- Status/Auth Indicator -->
+                <div class="p-3 rounded-md border border-gray-200">
+                    <p class="text-sm font-semibold flex items-center">
+                        <span id="authStatus" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            Connecting...
+                        </span>
+                        <span class="ml-4 text-gray-500">User ID: <code id="displayUserId">...</code></span>
+                    </p>
+                </div>
+
+                <!-- Company, Buyer, and Invoice details inputs -->
+                <div>
+                    <h2 class="text-2xl font-semibold mb-4 border-b pb-2">Company Details (Seller)</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                        <input type="text" id="companyName" placeholder="Company Name" class="lg:col-span-2 p-2 border rounded-md" value="GV MARKETERS">
+                        <input type="text" id="companyAddress1" placeholder="Address Line 1" class="lg:col-span-2 p-2 border rounded-md" value="53, MUTHU MARIAMMAN KOIL STREET">
+                        <input type="text" id="companyAddress2" placeholder="Address Line 2" class="lg:col-span-2 p-2 border rounded-md" value="KOSAPALAYAM, PUDUCHERRY-605011.">
+                        <input type="text" id="companyGstin" placeholder="GSTIN/UIN" class="p-2 border rounded-md" value="34BRPPP0227M1ZE">
+                        <input type="text" id="companyState" placeholder="State" class="p-2 border rounded-md" value="Puducherry">
+                        <input type="text" id="companyStateCode" placeholder="State Code" class="p-2 border rounded-md" value="34">
+                    </div>
+                </div>
+                <div>
+                    <h2 class="text-2xl font-semibold mb-4 border-b pb-2">Buyer Details</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <input type="text" id="buyerName" placeholder="Buyer Name" class="p-2 border rounded-md" value="SANJAY AGENCY">
+                        <input type="text" id="buyerAddress1" placeholder="Address Line 1" class="p-2 border rounded-md" value="167, M.G. ROAD, SHANMUGA NAGAR,">
+                        <input type="text" id="buyerAddress2" placeholder="Address Line 2" class="p-2 border rounded-md" value="OLANDAI, PONDICHERRY.">
+                    </div>
+                </div>
+                <div>
+                    <h2 class="text-2xl font-semibold mb-4 border-b pb-2">Invoice Details</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <input type="text" id="invoiceNo" placeholder="Invoice No." class="p-2 border rounded-md" value="AAC/I-200">
+                        <input type="date" id="invoiceDate" class="p-2 border rounded-md">
+                        <input type="text" id="deliveryNote" placeholder="Delivery Note" class="p-2 border rounded-md">
+                        <input type="text" id="paymentMode" placeholder="Mode/Terms of Payment" class="p-2 border rounded-md">
+                        <input type="text" id="despatchedThrough" placeholder="Despatched through" class="p-2 border rounded-md">
+                        <input type="text" id="destination" placeholder="Destination" class="p-2 border rounded-md">
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Item Entry Section -->
+            <section class="bg-white p-6 rounded-lg shadow-md no-print">
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <h2 class="text-2xl font-semibold">Add Items</h2>
+                    <button id="scanQRButton" class="bg-gray-800 text-white py-2 px-4 rounded-md shadow-sm hover:bg-gray-900 flex items-center space-x-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1v-2zM9 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1V4zM9 10a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1v-2zM15 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1V4zM15 10a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1v-2zM3 16a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1v-2zM9 16a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1v-2zM15 16a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1v-2z" /></svg>
+                        <span>Scan QR</span>
+                    </button>
+                </div>
+                <form id="addItemForm" class="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+                    <div class="md:col-span-2"><label class="block text-sm">Description</label><input type="text" id="itemDescription" placeholder="Item Description" class="mt-1 p-2 w-full border rounded-md" required></div>
+                    <div><label class="block text-sm">HSN/SAC</label><input type="text" id="itemHsn" placeholder="HSN/SAC" class="mt-1 p-2 w-full border rounded-md"></div>
+                    <div><label class="block text-sm">GST(%)</label><input type="number" id="itemGstRate" placeholder="18" value="18" class="mt-1 p-2 w-full border rounded-md" required></div>
+                    <div><label class="block text-sm">Quantity</label><input type="number" id="itemQuantity" placeholder="1" value="1" min="0.01" step="0.01" class="mt-1 p-2 w-full border rounded-md" required></div>
+                    <div><label class="block text-sm">Rate</label><input type="number" id="itemPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 p-2 w-full border rounded-md" required></div>
+                    <div><label class="block text-sm">Per</label><input type="text" id="itemUnit" placeholder="e.g., BAG" value="NOS" class="mt-1 p-2 w-full border rounded-md"></div>
+                    <div class="md:col-span-6"><button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-md shadow-sm hover:bg-indigo-700">Add Item</button></div>
+                </form>
+            </section>
+            
+            <!-- Saved Invoices Section -->
+            <section class="bg-white p-6 rounded-lg shadow-md no-print">
+                <h2 class="text-2xl font-semibold mb-4 border-b pb-2">Manage Saved Invoices (Cloud)</h2>
+                <div id="savedInvoicesList" class="space-y-2 max-h-60 overflow-y-auto">
+                    <!-- Saved invoices will be listed here by the Firestore listener -->
+                    <p class="text-gray-500 text-center">Loading invoices...</p>
+                </div>
+            </section>
+
+            <!-- Invoice Preview -->
+            <section id="invoicePreview" class="bg-white p-4 sm:p-6 rounded-lg shadow-md print-area">
+                <div class="print-border">
+                    <div class="text-center py-2 border-b-2 border-gray-700">
+                        <h2 class="text-xl font-bold">Tax Invoice</h2>
+                    </div>
+                    <div class="flex">
+                        <div class="w-1/2 p-2 border-r border-gray-400">
+                            <div id="previewCompany" class="text-sm"></div>
+                        </div>
+                        <div class="w-1/2 p-2 text-sm">
+                            <div id="previewInvoiceDetails"></div>
+                        </div>
+                    </div>
+                    <div class="flex border-t border-gray-400">
+                        <div class="w-1/2 p-2 border-r border-gray-400">
+                             <div id="previewBuyer" class="text-sm"></div>
+                        </div>
+                        <div class="w-1/2 p-2 text-sm">
+                             <div id="previewDespatchDetails"></div>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto border-t border-gray-400">
+                        <table class="w-full text-left print-text-xs">
+                            <thead>
+                                <tr class="border-b border-gray-400">
+                                    <th class="p-2 print-py-1">Sl</th>
+                                    <th class="p-2 print-py-1 w-2/5">Description of Goods</th>
+                                    <th class="p-2 print-py-1">HSN/SAC</th>
+                                    <th class="p-2 print-py-1 text-right">GST%</th>
+                                    <th class="p-2 print-py-1 text-right">Quantity</th>
+                                    <th class="p-2 print-py-1 text-right">Rate</th>
+                                    <th class="p-2 print-py-1">Per</th>
+                                    <th class="p-2 print-py-1 text-right">Amount</th>
+                                    <th class="p-2 print-py-1 text-center no-print">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="invoiceItems" class="divide-y divide-gray-300"></tbody>
+                        </table>
+                    </div>
+                    <div class="flex border-t border-gray-400">
+                        <div id="taxBreakdown" class="w-1/2 p-2 border-r border-gray-400"></div>
+                        <div class="w-1/2 p-2 text-right">
+                            <div class="space-y-1" id="totals-summary"></div>
+                        </div>
+                    </div>
+                    <div class="p-2 border-t border-gray-400 print-text-xs">
+                        <strong>Amount Chargable (in words):</strong>
+                        <p id="totalInWords" class="font-semibold"></p>
+                    </div>
+                </div>
+                 <div class="print-border mt-1 print-text-xs">
+                     <div class="p-2">
+                         <p>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</p>
+                     </div>
+                     <div class="flex justify-between items-end p-2" style="min-height: 80px;">
+                         <div>
+                             <p>Customer's Seal and Signature</p>
+                         </div>
+                         <div>
+                             <p class="font-bold" id="signatureCompanyName">For GV MARKETERS</p>
+                             <p class="mt-8">Authorised Signatory</p>
+                         </div>
+                     </div>
+                 </div>
+            </section>
+
+            <!-- Action Buttons -->
+            <section class="flex justify-end space-x-4 no-print">
+                <button id="saveButton" class="bg-blue-600 text-white py-2 px-4 rounded-md shadow-sm hover:bg-blue-700">Save Invoice to Cloud</button>
+                <button id="resetButton" class="bg-red-500 text-white py-2 px-4 rounded-md shadow-sm hover:bg-red-600">New / Reset</button>
+                <button id="printButton" class="bg-green-600 text-white py-2 px-4 rounded-md shadow-sm hover:bg-green-700">Print Invoice</button>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="qrScannerModal" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop hidden"><div class="bg-white rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-md m-4"><h3 class="text-xl font-semibold mb-4">Scan Product QR Code</h3><div id="reader" class="w-full rounded-md overflow-hidden border"></div><button id="closeScanner" class="mt-4 w-full bg-red-500 text-white py-2 px-4 rounded-md shadow-sm hover:bg-red-600">Close Scanner</button></div></div>
+    <div id="customModal" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop hidden"><div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm m-4"><h3 id="modalTitle" class="text-lg font-medium text-gray-900">Notification</h3><div class="mt-2"><p id="modalMessage" class="text-sm text-gray-600">Your message here.</p></div><div id="modalButtons" class="mt-4 flex justify-end space-x-3"></div></div></div>
+    
+    <script type="module">
+        import * as firebaseApp from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import * as firebaseAuth from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import * as firestore from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- GLOBAL FIREBASE/APP SETUP ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Firebase instances
+        let app, db, auth;
+        let userId = null;
+        let isAuthReady = false;
+        let unsubscribeInvoices = null; // To hold the Firestore listener unsubscriber
+
+        // --- STATE MANAGEMENT ---
+        let items = [];
+        let html5QrCode;
+        let confirmCallback = null;
+        let localSavedInvoices = []; // Local mirror of cloud data
+
+        // Element mapping
+        const DOMElements = {
+            addItemForm: document.getElementById('addItemForm'),
+            invoiceItems: document.getElementById('invoiceItems'),
+            printButton: document.getElementById('printButton'),
+            resetButton: document.getElementById('resetButton'),
+            saveButton: document.getElementById('saveButton'),
+            scanQRButton: document.getElementById('scanQRButton'),
+            qrScannerModal: document.getElementById('qrScannerModal'),
+            closeScannerButton: document.getElementById('closeScanner'),
+            customModal: document.getElementById('customModal'),
+            modalTitle: document.getElementById('modalTitle'),
+            modalMessage: document.getElementById('modalMessage'),
+            modalButtons: document.getElementById('modalButtons'),
+            taxBreakdown: document.getElementById('taxBreakdown'),
+            totalsSummary: document.getElementById('totals-summary'),
+            totalInWords: document.getElementById('totalInWords'),
+            signatureCompanyName: document.getElementById('signatureCompanyName'),
+            savedInvoicesList: document.getElementById('savedInvoicesList'),
+            authStatus: document.getElementById('authStatus'),
+            displayUserId: document.getElementById('displayUserId'),
+            // Input fields
+            companyName: document.getElementById('companyName'), companyAddress1: document.getElementById('companyAddress1'), companyAddress2: document.getElementById('companyAddress2'), companyGstin: document.getElementById('companyGstin'), companyState: document.getElementById('companyState'), companyStateCode: document.getElementById('companyStateCode'),
+            buyerName: document.getElementById('buyerName'), buyerAddress1: document.getElementById('buyerAddress1'), buyerAddress2: document.getElementById('buyerAddress2'),
+            invoiceNo: document.getElementById('invoiceNo'), invoiceDate: document.getElementById('invoiceDate'), deliveryNote: document.getElementById('deliveryNote'), paymentMode: document.getElementById('paymentMode'), despatchedThrough: document.getElementById('despatchedThrough'), destination: document.getElementById('destination'),
+            // Preview areas
+            previewCompany: document.getElementById('previewCompany'), previewBuyer: document.getElementById('previewBuyer'), previewInvoiceDetails: document.getElementById('previewInvoiceDetails'), previewDespatchDetails: document.getElementById('previewDespatchDetails'),
+        };
+
+        // --- FIREBASE INITIALIZATION AND AUTHENTICATION ---
+        async function initializeFirebase() {
+            firestore.setLogLevel('Debug');
+            if (!firebaseConfig) {
+                console.error("Firebase config is missing.");
+                DOMElements.authStatus.textContent = "Error: Config Missing";
+                DOMElements.authStatus.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800';
+                return;
+            }
+
+            try {
+                app = firebaseApp.initializeApp(firebaseConfig);
+                auth = firebaseAuth.getAuth(app);
+                db = firestore.getFirestore(app);
+
+                // Try to enable offline persistence (optional but good practice)
+                try {
+                    await firestore.enableIndexedDbPersistence(db);
+                } catch (e) {
+                    if (e.code === 'failed-precondition') {
+                        console.warn("Offline persistence failed (multiple tabs open).");
+                    } else if (e.code === 'unimplemented') {
+                        console.warn("Offline persistence not supported by this browser.");
+                    } else {
+                         console.error("IndexedDB persistence error:", e);
+                    }
+                }
+
+                await firebaseAuth.setPersistence(auth, firebaseAuth.browserSessionPersistence);
+
+                if (initialAuthToken) {
+                    await firebaseAuth.signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await firebaseAuth.signInAnonymously(auth);
+                }
+                
+                // Set up the Auth State Listener
+                firebaseAuth.onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        DOMElements.displayUserId.textContent = userId;
+                        DOMElements.authStatus.textContent = "Connected";
+                        DOMElements.authStatus.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800';
+                        isAuthReady = true;
+                        
+                        // Only start real-time listener after auth is ready
+                        startInvoicesListener();
+                    } else {
+                        userId = 'anonymous';
+                        DOMElements.displayUserId.textContent = 'N/A';
+                        DOMElements.authStatus.textContent = "Signed Out";
+                        DOMElements.authStatus.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800';
+                        isAuthReady = true;
+                    }
+                    // Load default form data after authentication is complete
+                    resetApp(false);
+                });
+
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
+                DOMElements.authStatus.textContent = "Error: Failed to Connect";
+                DOMElements.authStatus.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800';
+            }
+        }
+
+        function getInvoicesCollectionRef() {
+            if (!db || !userId) return null;
+            // Private data path: /artifacts/{appId}/users/{userId}/invoices
+            return firestore.collection(db, `artifacts/${appId}/users/${userId}/invoices`);
+        }
+
+        // --- FIREBASE PERSISTENCE FUNCTIONS (replacing localStorage) ---
+
+        function startInvoicesListener() {
+            if (unsubscribeInvoices) {
+                unsubscribeInvoices(); // Stop previous listener if it exists
+            }
+
+            const invoicesRef = getInvoicesCollectionRef();
+            if (!invoicesRef) return;
+
+            // Listen in real-time for all invoices for the current user
+            unsubscribeInvoices = firestore.onSnapshot(invoicesRef, (snapshot) => {
+                localSavedInvoices = [];
+                snapshot.forEach(doc => {
+                    localSavedInvoices.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Sort locally by date descending
+                localSavedInvoices.sort((a,b) => new Date(b.invoiceDate) - new Date(a.invoiceDate));
+
+                renderSavedInvoicesList();
+            }, (error) => {
+                console.error("Error listening to invoices:", error);
+                DOMElements.savedInvoicesList.innerHTML = `<p class="text-red-500 text-center">Error loading invoices: ${error.code}</p>`;
+            });
+        }
+        
+        async function saveInvoice() {
+            if (!isAuthReady) {
+                showAlert("Please wait for the connection to finalize before saving.");
+                return;
+            }
+
+            const invoiceNo = DOMElements.invoiceNo.value.trim();
+            if (!invoiceNo) {
+                showAlert("Please enter an Invoice Number before saving.");
+                return;
+            }
+            if (items.length === 0) {
+                 showAlert("Cannot save an invoice with no items.");
+                return;
+            }
+
+            const invoiceData = {
+                items: items,
+                companyName: DOMElements.companyName.value,
+                companyAddress1: DOMElements.companyAddress1.value,
+                companyAddress2: DOMElements.companyAddress2.value,
+                companyGstin: DOMElements.companyGstin.value,
+                companyState: DOMElements.companyState.value,
+                companyStateCode: DOMElements.companyStateCode.value,
+                buyerName: DOMElements.buyerName.value,
+                buyerAddress1: DOMElements.buyerAddress1.value,
+                buyerAddress2: DOMElements.buyerAddress2.value,
+                invoiceDate: DOMElements.invoiceDate.value,
+                deliveryNote: DOMElements.deliveryNote.value,
+                paymentMode: DOMElements.paymentMode.value,
+                despatchedThrough: DOMElements.despatchedThrough.value,
+                destination: DOMElements.destination.value
+            };
+
+            try {
+                const invoicesRef = getInvoicesCollectionRef();
+                // Use setDoc with the invoice number as the document ID
+                await firestore.setDoc(firestore.doc(invoicesRef, invoiceNo), invoiceData);
+                showAlert(`Invoice ${invoiceNo} saved to cloud successfully!`);
+            } catch (e) {
+                console.error("Error saving document: ", e);
+                showAlert(`Failed to save invoice ${invoiceNo}. Error: ${e.code || e.message}`);
+            }
+        }
+
+        function loadInvoice(invoiceNo) {
+            const invoiceData = localSavedInvoices.find(inv => inv.id === invoiceNo);
+
+            if (!invoiceData) {
+                showAlert("Could not find invoice to load locally. It may have been deleted or the list is still loading.");
+                return;
+            }
+            
+            // Apply the loaded data to the form
+            items = invoiceData.items || [];
+            
+            // Map data back to input fields
+            for(const key in invoiceData) {
+                if(DOMElements[key] && typeof DOMElements[key].value !== 'undefined') {
+                    DOMElements[key].value = invoiceData[key];
+                }
+            }
+
+            // Manually set the Invoice No. (which is the document ID)
+            DOMElements.invoiceNo.value = invoiceNo;
+
+            updateAll();
+            showAlert(`Invoice ${invoiceNo} loaded.`);
+        }
+
+        async function deleteInvoice(invoiceNo) {
+            showConfirm(`Are you sure you want to delete invoice ${invoiceNo}? This cannot be undone.`, async (confirmed) => {
+                if(confirmed) {
+                    try {
+                        const invoicesRef = getInvoicesCollectionRef();
+                        await firestore.deleteDoc(firestore.doc(invoicesRef, invoiceNo));
+                        showAlert(`Invoice ${invoiceNo} has been deleted from the cloud.`);
+                        // The onSnapshot listener will automatically re-render the list
+                    } catch (e) {
+                        console.error("Error deleting document: ", e);
+                        showAlert(`Failed to delete invoice ${invoiceNo}. Error: ${e.code || e.message}`);
+                    }
+                }
+            });
+        }
+
+        function renderSavedInvoicesList() {
+            DOMElements.savedInvoicesList.innerHTML = '';
+            
+            if (!isAuthReady) {
+                 DOMElements.savedInvoicesList.innerHTML = `<p class="text-gray-500 text-center">Loading authentication...</p>`;
+                 return;
+            }
+
+            if (localSavedInvoices.length === 0) {
+                DOMElements.savedInvoicesList.innerHTML = `<p class="text-gray-500">No invoices saved to the cloud yet.</p>`;
+                return;
+            }
+
+            localSavedInvoices.forEach(invoice => {
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center bg-gray-50 p-2 rounded-md border';
+                div.innerHTML = `
+                    <div>
+                        <span class="font-semibold">${invoice.id}</span>
+                        <span class="text-gray-600 ml-2">${invoice.buyerName || 'N/A'}</span>
+                        <span class="text-gray-500 text-sm ml-2">(${formatDate(invoice.invoiceDate)})</span>
+                    </div>
+                    <div class="space-x-2">
+                        <button data-id="${invoice.id}" class="load-invoice-btn text-blue-600 hover:underline">Load</button>
+                        <button data-id="${invoice.id}" class="delete-invoice-btn text-red-600 hover:underline">Delete</button>
+                    </div>
+                `;
+                DOMElements.savedInvoicesList.appendChild(div);
+            });
+        }
+
+
+        // --- CORE APPLICATION LOGIC ---
+        function initializeApp() {
+            // Set initial date
+            const today = new Date().toISOString().split('T')[0];
+            DOMElements.invoiceDate.value = today;
+
+            // Start Firebase connection
+            initializeFirebase();
+        }
+
+        function updateAll() {
+            renderItems();
+            updateTotals();
+            updatePreview();
+        }
+
+        function addItem() {
+            const item = {
+                description: document.getElementById('itemDescription').value,
+                hsn: document.getElementById('itemHsn').value,
+                gstRate: parseFloat(document.getElementById('itemGstRate').value) || 0,
+                quantity: parseFloat(document.getElementById('itemQuantity').value) || 0,
+                price: parseFloat(document.getElementById('itemPrice').value) || 0,
+                unit: document.getElementById('itemUnit').value,
+            };
+            if (item.description && item.quantity > 0 && item.price >= 0) {
+                items.push(item);
+                DOMElements.addItemForm.reset();
+                // Restore default input values after reset
+                document.getElementById('itemGstRate').value = 18;
+                document.getElementById('itemQuantity').value = 1;
+                document.getElementById('itemUnit').value = 'NOS';
+                updateAll();
+            } else {
+                showAlert('Please fill in Description, Quantity, and Price correctly.');
+            }
+        }
+
+        function removeItem(index) {
+            items.splice(index, 1);
+            updateAll();
+        }
+
+        function renderItems() {
+            DOMElements.invoiceItems.innerHTML = '';
+            // Fill with empty lines to maintain document structure for printing
+            const minRows = 10;
+            const emptyRowsToAdd = Math.max(0, minRows - items.length);
+
+            if (items.length === 0) {
+                // Remove the "No items added" placeholder for printing
+                // DOMElements.invoiceItems.innerHTML = `<tr><td colspan="9" class="text-center p-4 text-gray-500">No items added.</td></tr>`;
+            } else {
+                items.forEach((item, index) => {
+                    const total = item.quantity * item.price;
+                    const row = document.createElement('tr');
+                    row.className = 'text-xs';
+                    row.innerHTML = `
+                        <td class="p-2 print-py-1">${index + 1}</td>
+                        <td class="p-2 print-py-1 font-medium">${item.description}</td>
+                        <td class="p-2 print-py-1">${item.hsn}</td>
+                        <td class="p-2 print-py-1 text-right">${item.gstRate}%</td>
+                        <td class="p-2 print-py-1 text-right">${item.quantity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="p-2 print-py-1 text-right">${formatCurrency(item.price)}</td>
+                        <td class="p-2 print-py-1">${item.unit}</td>
+                        <td class="p-2 print-py-1 text-right font-semibold">${formatCurrency(total)}</td>
+                        <td class="p-2 print-py-1 text-center no-print">
+                            <button class="remove-item text-red-500 hover:text-red-700" data-index="${index}">&#10006;</button>
+                        </td>
+                    `;
+                    DOMElements.invoiceItems.appendChild(row);
+                });
+            }
+            
+            // Add empty rows for print layout
+            for (let i = 0; i < emptyRowsToAdd; i++) {
+                const row = document.createElement('tr');
+                row.className = 'text-xs';
+                // Add a border to the bottom of the last item row
+                if (i === emptyRowsToAdd - 1) {
+                    row.style.borderBottom = '1px solid #e2e8f0'; 
+                }
+                row.innerHTML = `<td class="p-2 print-py-1" style="height: 1.5rem;"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2"></td><td class="p-2 no-print"></td>`;
+                DOMElements.invoiceItems.appendChild(row);
+            }
+        }
+
+        function updateTotals() {
+            const subtotal = items.reduce((acc, item) => acc + (item.quantity * item.price), 0);
+            const gstGroups = {};
+            
+            items.forEach(item => {
+                const rate = item.gstRate;
+                if (!gstGroups[rate]) gstGroups[rate] = { totalValue: 0 };
+                gstGroups[rate].totalValue += item.quantity * item.price;
+            });
+
+            let totalCGST = 0;
+            let totalSGST = 0;
+            let taxBreakdownHTML = `<p class="font-semibold print-text-xs pb-1 border-b">Tax Summary</p><table class="w-full text-right print-text-xs mt-1"><tr><th class="text-left font-normal">GST Rate</th><th class="font-normal">Taxable</th><th class="font-normal">CGST</th><th class="font-normal">SGST</th></tr>`;
+
+            Object.keys(gstGroups).sort((a,b) => a - b).forEach(rate => {
+                const group = gstGroups[rate];
+                const taxableValue = group.totalValue;
+                const cgst = taxableValue * (rate / 2 / 100);
+                const sgst = taxableValue * (rate / 2 / 100);
+                totalCGST += cgst;
+                totalSGST += sgst;
+                taxBreakdownHTML += `<tr><td class="text-left">${(rate/2).toFixed(2)}% + ${(rate/2).toFixed(2)}%</td><td>${formatCurrency(taxableValue)}</td><td>${formatCurrency(cgst)}</td><td>${formatCurrency(sgst)}</td></tr>`;
+            });
+            taxBreakdownHTML += `</table>`;
+            DOMElements.taxBreakdown.innerHTML = taxBreakdownHTML;
+
+            const grandTotalRaw = subtotal + totalCGST + totalSGST;
+            const grandTotalRounded = Math.round(grandTotalRaw);
+            const roundOff = grandTotalRounded - grandTotalRaw;
+            
+            DOMElements.totalsSummary.innerHTML = `
+                <div class="flex justify-between font-semibold"><span class="text-left">Subtotal</span><span>${formatCurrency(subtotal)}</span></div>
+                <div class="flex justify-between"><span class="text-left">CGST</span><span>${formatCurrency(totalCGST)}</span></div>
+                <div class="flex justify-between"><span class="text-left">SGST</span><span>${formatCurrency(totalSGST)}</span></div>
+                <div class="flex justify-between"><span class="text-left">Round Off</span><span>${roundOff.toFixed(2)}</span></div>
+                <div class="flex justify-between font-bold text-lg border-t mt-1 pt-1"><span class="text-left">TOTAL</span><span>${formatCurrency(grandTotalRounded)}</span></div>
+            `;
+            
+            DOMElements.totalInWords.textContent = `INR ${numberToWords(grandTotalRounded)} Only`;
+        }
+
+        function updatePreview() {
+            const { companyName, companyAddress1, companyAddress2, companyGstin, companyState, companyStateCode, buyerName, buyerAddress1, buyerAddress2, invoiceNo, invoiceDate, deliveryNote, paymentMode, despatchedThrough, destination } = DOMElements;
+            DOMElements.previewCompany.innerHTML = `
+                <p class="font-bold text-lg">${companyName.value}</p>
+                <p>${companyAddress1.value}</p>
+                <p>${companyAddress2.value}</p>
+                <p><strong>GSTIN/UIN:</strong> ${companyGstin.value}</p>
+                <p><strong>State Name:</strong> ${companyState.value}, <strong>Code:</strong> ${companyStateCode.value}</p>
+            `;
+            DOMElements.previewBuyer.innerHTML = `
+                <p class="font-bold">Buyer</p>
+                <p>${buyerName.value}</p>
+                <p>${buyerAddress1.value}</p>
+                <p>${buyerAddress2.value}</p>
+            `;
+             DOMElements.previewInvoiceDetails.innerHTML = `
+                <div class="flex justify-between"><span class="font-semibold">Invoice No.</span><span>${invoiceNo.value}</span></div>
+                <div class="flex justify-between"><span class="font-semibold">Dated</span><span>${formatDate(invoiceDate.value)}</span></div>
+                <div class="flex justify-between"><span class="font-semibold">Delivery Note</span><span>${deliveryNote.value}</span></div>
+                <div class="flex justify-between"><span class="font-semibold">Mode/Terms of Payment</span><span>${paymentMode.value}</span></div>
+            `;
+             DOMElements.previewDespatchDetails.innerHTML = `
+                <div class="flex justify-between"><span class="font-semibold">Despatched through</span><span>${despatchedThrough.value}</span></div>
+                <div class="flex justify-between"><span class="font-semibold">Destination</span><span>${destination.value}</span></div>
+            `;
+            DOMElements.signatureCompanyName.textContent = `For ${companyName.value}`;
+        }
+
+        function resetApp(confirmNeeded = true) {
+            const performReset = () => {
+                items = [];
+                DOMElements.addItemForm.reset();
+                const today = new Date().toISOString().split('T')[0];
+                DOMElements.invoiceDate.value = today;
+
+                // Reset all other inputs to default/empty state
+                const defaultValues = {
+                    companyName: "GV MARKETERS", companyAddress1: "53, MUTHU MARIAMMAN KOIL STREET", companyAddress2: "KOSAPALAYAM, PUDUCHERRY-605011.", companyGstin: "34BRPPP0227M1ZE", companyState: "Puducherry", companyStateCode: "34",
+                    buyerName: "", buyerAddress1: "", buyerAddress2: "",
+                    invoiceNo: `INV-${Date.now().toString().slice(-6)}`, // New unique default ID
+                    deliveryNote: "", paymentMode: "", despatchedThrough: "", destination: ""
+                };
+
+                for(const key in defaultValues){
+                    if(DOMElements[key]) DOMElements[key].value = defaultValues[key];
+                }
+                
+                // Set default item entry values
+                document.getElementById('itemGstRate').value = 18;
+                document.getElementById('itemQuantity').value = 1;
+                document.getElementById('itemUnit').value = 'NOS';
+
+                updateAll();
+                showAlert('Form cleared for a new invoice.');
+            };
+
+            if (confirmNeeded) {
+                showConfirm('This will clear the current form for a new invoice. Any unsaved changes will be lost. Continue?', (c) => c && performReset());
+            } else {
+                performReset();
+            }
+        }
+
+
+        // --- UTILITIES ---
+        function formatCurrency(amount) { return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount); }
+        function formatDate(dateString) { try { const date = new Date(dateString); return date.toLocaleDateString('en-GB'); } catch (e) { return ''; } }
+        function numberToWords(num) {
+            const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+            const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+            const transform = (n) => {
+                let str = "";
+                if (n > 99) { str += a[Math.floor(n / 100)] + ' Hundred '; n %= 100; }
+                if (n > 19) { str += b[Math.floor(n / 10)] + ' ' + a[n % 10]; } else { str += a[n]; }
+                return str.trim();
+            };
+            if (num === 0) return 'Zero';
+            num = Math.floor(num);
+            let words = "";
+            words += transform(Math.floor(num / 10000000) % 100) + (Math.floor(num / 10000000) % 100 > 0 ? ' Crore ' : '');
+            words += transform(Math.floor(num / 100000) % 100) + (Math.floor(num / 100000) % 100 > 0 ? ' Lakh ' : '');
+            words += transform(Math.floor(num / 1000) % 100) + (Math.floor(num / 1000) % 100 > 0 ? ' Thousand ' : '');
+            words += transform(num % 1000);
+            return words.trim().replace(/\s\s+/g, ' ');
+        }
+        
+        function startScanner() {
+            DOMElements.qrScannerModal.classList.remove('hidden');
+            html5QrCode = new Html5Qrcode("reader");
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            const onScanSuccess = (decodedText) => {
+                try {
+                    const d = JSON.parse(decodedText);
+                    if(d.description && typeof d.price !== 'undefined') {
+                        document.getElementById('itemDescription').value = d.description;
+                        document.getElementById('itemPrice').value = d.price;
+                        if(d.hsn) document.getElementById('itemHsn').value = d.hsn;
+                        if(d.gstRate) document.getElementById('itemGstRate').value = d.gstRate;
+                        showAlert(`Item "${d.description}" scanned!`);
+                    } else { showAlert('Invalid QR data format.'); }
+                } catch (e) { showAlert('Failed to parse QR code.'); }
+                stopScanner();
+            };
+            html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess, ()=>{})
+                .catch(err => {
+                    showAlert(err.name === 'NotAllowedError' ? "Camera permission denied. Please allow camera access." : "Could not start QR scanner.");
+                    stopScanner();
+                });
+        }
+
+        function stopScanner() {
+            if (html5QrCode && html5QrCode.isScanning) { html5QrCode.stop().catch(console.error); }
+            DOMElements.qrScannerModal.classList.add('hidden');
+        }
+
+        // --- CUSTOM MODAL IMPLEMENTATION (Replaces alert/confirm) ---
+        function showAlert(message, title = 'Notification') {
+            DOMElements.modalTitle.textContent = title; DOMElements.modalMessage.textContent = message;
+            DOMElements.modalButtons.innerHTML = `<button id="modalOk" class="bg-indigo-600 text-white py-2 px-4 rounded-md shadow-sm hover:bg-indigo-700">OK</button>`;
+            DOMElements.customModal.classList.remove('hidden');
+            document.getElementById('modalOk').addEventListener('click', () => DOMElements.customModal.classList.add('hidden'), { once: true });
+        }
+
+        function showConfirm(message, callback, title = 'Confirmation') {
+            DOMElements.modalTitle.textContent = title; DOMElements.modalMessage.textContent = message;
+            DOMElements.modalButtons.innerHTML = `<button id="modalCancel" class="bg-gray-200 py-2 px-4 rounded-md hover:bg-gray-300">Cancel</button><button id="modalConfirm" class="bg-red-500 text-white py-2 px-4 rounded-md shadow-sm hover:bg-red-600">Confirm</button>`;
+            DOMElements.customModal.classList.remove('hidden');
+            confirmCallback = callback;
+            document.getElementById('modalConfirm').addEventListener('click', () => { if(confirmCallback) confirmCallback(true); DOMElements.customModal.classList.add('hidden'); }, { once: true });
+            document.getElementById('modalCancel').addEventListener('click', () => { if(confirmCallback) confirmCallback(false); DOMElements.customModal.classList.add('hidden'); }, { once: true });
+        }
+
+
+        // --- EVENT LISTENERS ---
+        document.addEventListener('DOMContentLoaded', () => {
+            DOMElements.addItemForm.addEventListener('submit', (e) => { e.preventDefault(); addItem(); });
+            DOMElements.printButton.addEventListener('click', () => window.print());
+            DOMElements.resetButton.addEventListener('click', () => resetApp(true)); // Pass true to require confirmation
+            DOMElements.saveButton.addEventListener('click', saveInvoice);
+            DOMElements.scanQRButton.addEventListener('click', startScanner);
+            DOMElements.closeScannerButton.addEventListener('click', stopScanner);
+            DOMElements.invoiceItems.addEventListener('click', (e) => { if (e.target.classList.contains('remove-item')) removeItem(e.target.dataset.index); });
+            document.querySelectorAll('section.no-print input').forEach(el => el.addEventListener('input', updatePreview));
+
+            DOMElements.savedInvoicesList.addEventListener('click', (e) => {
+                const target = e.target;
+                const invoiceId = target.dataset.id;
+                if (!invoiceId) return;
+
+                if(target.classList.contains('load-invoice-btn')) {
+                    loadInvoice(invoiceId);
+                } else if (target.classList.contains('delete-invoice-btn')) {
+                    deleteInvoice(invoiceId);
+                }
+            });
+
+            // --- Run on Load ---
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
